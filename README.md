@@ -1,111 +1,102 @@
-# Analizador de Datos
+## Visualización e Interfaz — Maurice Lang
 
-Aplicación de consola (con selector de archivos gráfico) que carga un archivo `.csv` o `.xlsx`, lo limpia, lo prepara y calcula estadísticas y relaciones entre sus variables.
+**Responsable:** Maurice Lang  
+**Tecnologías:** Python, Streamlit, Plotly y Pandas.  
+**Estado:** En desarrollo.
 
-## Instalación y ejecución
+### Objetivo
+
+Desarrollar una interfaz gráfica interactiva para facilitar el análisis y la visualización de datos, integrando las funciones estadísticas de Raúl y los algoritmos de Machine Learning de Dylan.
+
+### `streamlit_app.py` — Interfaz principal
+
+Aplicación web desarrollada con Streamlit que permite:
+
+- Cargar archivos CSV y Excel.
+- Seleccionar y visualizar datasets.
+- Aplicar filtros sobre variables numéricas y categóricas.
+- Consultar estadísticas descriptivas.
+- Ejecutar análisis de outliers y clustering mediante los módulos existentes.
+- Explorar gráficos interactivos.
+- Descargar datos y reportes.
+
+La interfaz se organiza en seis pestañas:
+
+| Pestaña      | Funcionalidad                                                              |
+| ------------ | -------------------------------------------------------------------------- |
+| Resumen      | Vista previa, registros, variables y tipos de datos.                       |
+| Estadísticas | Estadísticas descriptivas, histogramas y boxplots.                         |
+| Relaciones   | Gráficos de dispersión y correlaciones Pearson/Spearman.                   |
+| Outliers     | Visualización de anomalías detectadas por Z-score, IQR e Isolation Forest. |
+| Clustering   | Visualización de K-means, DBSCAN y perfiles de agrupaciones.               |
+| Reporte      | Descarga de datos en CSV y visualizaciones en HTML.                        |
+
+### `Visualization/charts.py` — Gráficos interactivos
+
+Módulo encargado de generar gráficos utilizando Plotly.
+
+| Función                | Descripción                                                             |
+| ---------------------- | ----------------------------------------------------------------------- |
+| `histograma()`         | Distribución de variables numéricas.                                    |
+| `boxplot()`            | Mediana, cuartiles y valores atípicos.                                  |
+| `dispersion()`         | Relaciones entre dos variables.                                         |
+| `mapa_correlacion()`   | Heatmaps de Pearson y Spearman.                                         |
+| `grafico_outliers()`   | Visualización de registros atípicos identificados por Machine Learning. |
+| `grafico_clusters()`   | Representación de agrupaciones K-means y DBSCAN.                        |
+| `grafico_silhouette()` | Comparación de puntuaciones para la selección de K.                     |
+
+Los gráficos permitirán explorar los resultados de forma interactiva, seleccionar variables y visualizar sus relaciones.
+
+### `Visualization/report.py` — Exportación
+
+Módulo para generar un reporte HTML descargable con las visualizaciones y un resumen de los datos analizados.
+
+La exportación PDF definitiva corresponde al módulo de reportes del equipo.
+
+### Integración con los demás módulos
+
+El módulo de visualización reutiliza las funcionalidades existentes:
+
+**Datos y Estadísticas — Raúl**
+
+- `leerArchivo()`
+- `limpieza_general()`
+- Resultados estadísticos y matrices de correlación.
+
+**Machine Learning — Dylan**
+
+- `detectar_outliers()`
+- `clustering_kmeans()`
+- `clustering_dbscan()`
+- Perfiles de clusters y resultados silhouette.
+
+La interfaz no modifica los algoritmos existentes. Su función es presentar los resultados de una manera visual y comprensible.
+
+### Ejecución de la interfaz
+
+Desde la raíz del repositorio:
 
 ```bash
-python -m venv .venv
-.venv\Scripts\activate          # Windows
-pip install -r requirements.txt
-cd src
-python app.py
+source .venv/bin/activate
+streamlit run src/streamlit_app.py
 ```
 
-> Hay que ejecutar desde `src/` porque los imports son `from Analyzer.loader import ...`.
+La aplicación normalmente estará disponible en `http://localhost:8501`.
 
-Archivos de ejemplo en `src/test/` (`winequality-red.csv`, `winequality-white.csv`, `datos_prueba.xlsx`).
+### Flujo de visualización
 
-## Estructura
-
+```text
+Carga de CSV/Excel
+       ↓
+Limpieza de datos (Raúl)
+       ↓
+Filtros y selección de variables
+       ↓
+Análisis estadístico / ML
+       ↓
+Visualización con Plotly (Maurice)
+       ↓
+Interfaz Streamlit (Maurice)
+       ↓
+Descarga CSV / HTML
 ```
-src/
-├── app.py                    # Menú principal y orquestación del flujo
-├── Analyzer/
-│   ├── loader.py             # Lectura de archivos
-│   ├── cleaner.py            # Limpieza y transformación del DataFrame
-│   ├── types_detector.py     # Detección de tipos de columnas
-│   └── stats.py              # Estadísticas, correlación y eta²
-└── test/                     # Datos de prueba
-```
-
-## Flujo del programa (`app.py`)
-
-```
-leerArchivo → limpieza_general → estadisticas_descriptivas
-            → tratamiento_variables → eta2 → matriz_correlacion
-```
-
-1. El usuario elige "Analizar archivo" y selecciona el archivo en un diálogo.
-2. `leerArchivo(path)` devuelve un `DataFrame`.
-3. `limpieza_general(df)` lo limpia.
-4. `estadisticas_descriptivas(df)` imprime el resumen (con los datos aún en su escala original).
-5. `tratamiento_variables(df)` codifica categóricas y estandariza numéricas.
-6. `eta2(df)` y `matriz_correlacion(df)` analizan las relaciones.
-
-## Funciones clave por módulo
-
-### `loader.py` — Lectura
-
-| Función | Qué hace |
-|---|---|
-| `leerArchivo(ruta)` | Recibe un `Path`; según la extensión (`.csv`/`.xlsx`) delega a la función correcta. Devuelve un `DataFrame`. |
-| `leerCSV(path)` | Detecta automáticamente la codificación (chardet) y el separador (`,`, `;`, tab…). |
-| `leerExcel(path)` | Lee **todas** las hojas y las concatena en un solo `DataFrame`. |
-| `detectarCodificacion(ruta)` | Devuelve la codificación del archivo con `chardet`. |
-
-### `types_detector.py` — Tipos de columnas
-
-Todas reciben un `df` y devuelven una **lista de nombres de columnas**:
-
-| Función | Devuelve |
-|---|---|
-| `columnas_numericas(df)` | Columnas numéricas. |
-| `columnas_textuales(df)` | Columnas de texto. |
-| `columnas_fechas(df)` | Columnas datetime. |
-| `columnas_identificadoras(df)` | Enteros que parecen ID (nombre `id`/`_id`/`id_` o índice único y creciente). |
-| `detectar_tipos_datos(df)` | Imprime los `dtypes`. |
-
-### `cleaner.py` — Limpieza y transformación
-
-Hay dos etapas públicas:
-
-**`limpieza_general(df)`** (antes de las estadísticas descriptivas):
-- Normaliza nombres de columnas: minúsculas, sin espacios extremos, espacios → `_`.
-- `eliminar_duplicados(df)`: quita filas duplicadas.
-- `eliminar_nulos(df)`: trata `""`, `"N/A"`, `"NA"`, `"-"`, `"null"` como nulos y **elimina** esas filas.
-- `convertir_fechas(df)`: por cada columna datetime crea `anio_de_X`, `mes_de_X`, `dia_de_X`.
-- Guarda en `df.attrs["identificadoras"]` la lista de columnas ID.
-
-**`tratamiento_variables(df)`** (preparación para el análisis):
-- `convertir_categoricas(df, max)`: las columnas de texto con ≤ `max` valores distintos (10 por defecto en el flujo) se codifican a enteros con `LabelEncoder`.
-- `estandarizacion(df)`: `StandardScaler` (media 0, desv. 1) sobre las numéricas.
-
-### `stats.py` — Análisis
-
-| Función | Qué hace |
-|---|---|
-| `estadisticas_descriptivas(df)` | Imprime `df.describe()` redondeado a 2 decimales. |
-| `matriz_correlacion(df)` | Heatmap de correlación de Pearson. Excluye identificadores y categóricas. |
-| `eta2(df)` | Calcula η² (relación categórica → numérica) para cada par. Devuelve la lista de relaciones fuertes (η² > 0.5) como `[(categoria, numerica, valor), ...]`. |
-| `relaciones_fuertes(eta2, umbral=0.5)` | Filtra y ordena de mayor a menor los pares sobre el umbral. |
-
-## Metadatos en `df.attrs` (importante para quien use el DataFrame)
-
-El pipeline guarda información en `df.attrs`. Úsenla en vez de volver a detectarla:
-
-| Clave | Contenido | La pone |
-|---|---|---|
-| `identificadoras` | Columnas ID (no analizar como numéricas). | `limpieza_general` |
-| `categoricas` | Columnas de texto ya codificadas a enteros. | `convertir_categoricas` |
-| `mapeos` | `{columna: {codigo: etiqueta_original}}` para decodificar. | `convertir_categoricas` |
-
-Ejemplo: para mostrar el nombre original de una categoría, `df.attrs["mapeos"]["columna"][codigo]`.
-
-## Cosas a tener en cuenta
-
-- Los códigos de las categóricas (0, 1, 2…) son **etiquetas arbitrarias, no una escala**. No usarlas en Pearson ni como si fueran números; para eso existe η².
-- `eta2(df)` y `matriz_correlacion(df)` requieren haber pasado antes por `limpieza_general` y `tratamiento_variables` (dependen de `df.attrs`). `eta2` lanza `KeyError` si falta `categoricas`.
-- Tras `estandarizacion` los valores numéricos están **estandarizados**; si necesitan valores originales (p. ej. para gráficos), usen el DataFrame de después de `limpieza_general`.
-- En `app.py`, el resultado de `eta2(df)` hoy **no se usa** (no se imprime ni se guarda): es el punto de enganche para la sección de *insights*.
-- Solo se soportan `.csv` y `.xlsx`.
