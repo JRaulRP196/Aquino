@@ -235,3 +235,116 @@ Interfaz Streamlit → Descargas CSV / HTML
 7. Descargar el resultado CSV o el reporte HTML.
 
 > **Consideración:** el HTML incluye los gráficos disponibles en la ejecución actual. No se debe asumir que contiene automáticamente todos los análisis si no fueron calculados o conservados previamente en la interfaz.
+
+
+
+---
+
+# Nuevos módulos: Insights, Exporter y Presentation
+
+La aplicación Aquino incorpora tres módulos adicionales que complementan
+el análisis exploratorio de datos, sin reemplazar los algoritmos originales.
+
+## 1. Insights
+
+Archivo: `src/Analyzer/insights.py`
+
+Genera conclusiones automáticas a partir de los resultados disponibles.
+
+Analiza:
+
+- Correlaciones de Pearson y Spearman entre variables numéricas.
+- Relaciones entre variables categóricas y numéricas mediante eta cuadrado.
+- Cantidad y porcentaje de valores atípicos.
+- Agrupaciones detectadas mediante K-Means y DBSCAN.
+- Coeficiente Silhouette cuando está disponible.
+
+Cada conclusión contiene:
+
+- Prioridad.
+- Categoría.
+- Texto explicativo.
+- Evidencia del análisis.
+
+Las prioridades se organizan de la siguiente manera:
+
+| Prioridad | Descripción |
+|---|---|
+| 1 | Alta |
+| 2 | Media |
+| 3 | Baja |
+| 4 | Informativa |
+
+Las correlaciones representan asociaciones estadísticas y no demuestran causalidad.
+
+## 2. Exporter
+
+Archivo: `src/Visualization/report.py`
+
+Permite generar reportes descargables en:
+
+- CSV: datos filtrados.
+- HTML: conclusiones, resultados, gráficos y vista previa.
+- PDF: versión imprimible del reporte.
+
+Funciones principales:
+
+- `reporte_html()`
+- `reporte_pdf()`
+
+El reporte incluye hasta 100 filas como vista previa de los datos.
+
+## 3. Presentation
+
+Archivo: `src/Visualization/presentation.py`
+
+Genera una presentación PowerPoint con:
+
+1. Portada de Aquino.
+2. Resumen del archivo analizado.
+3. Hallazgos principales.
+4. Detección de valores atípicos.
+5. Resultados de clustering.
+6. Conclusiones y recomendaciones.
+7. Gráficos disponibles.
+
+Función principal:
+
+`presentacion_pptx()`
+
+La presentación se descarga en formato `.pptx`.
+
+## 4. Ejecución de la aplicación
+
+Desde la carpeta principal del proyecto:
+
+### macOS / Linux
+
+```bash
+source .venv/bin/activate
+pip install -r requirements.txt
+streamlit run src/streamlit_app.py
+```
+
+### Windows
+
+```bash
+.venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run src/streamlit_app.py
+```
+
+## 5. Uso
+
+1. Cargar un archivo CSV o XLSX.
+2. Seleccionar el archivo que se desea analizar.
+3. Aplicar filtros si son necesarios.
+4. Consultar las estadísticas y relaciones.
+5. Ejecutar la detección de outliers.
+6. Ejecutar K-Means o DBSCAN.
+7. Consultar las conclusiones en Insights.
+8. Descargar los reportes desde Reporte.
+9. Descargar la presentación desde Presentación.
+
+Los módulos utilizan los resultados de los análisis existentes y no vuelven
+a implementar los algoritmos de limpieza ni de Machine Learning.
