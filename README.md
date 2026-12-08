@@ -1,60 +1,149 @@
-# Analizador de Datos
+# Aquino — Analizador de Datos
 
-Aplicación de consola (con selector de archivos gráfico) que carga un archivo `.csv` o `.xlsx`, lo limpia, lo prepara y calcula estadísticas y relaciones entre sus variables.
+Aplicación en Python que carga un archivo `.csv` o `.xlsx`, lo limpia, calcula estadísticas y relaciones entre variables, detecta valores atípicos, agrupa los registros con Machine Learning, genera conclusiones automáticas y exporta los resultados (CSV, HTML, PDF y PowerPoint).
 
-## Instalación y ejecución
+Tiene dos puntos de entrada:
+
+| Punto de entrada       | Tipo                                    | Para qué                                                      |
+| ---------------------- | --------------------------------------- | ------------------------------------------------------------- |
+| `src/app.py`           | Consola (con selector de archivos Tk)   | Flujo estadístico básico + Machine Learning opcional.         |
+| `src/streamlit_app.py` | Interfaz web (Streamlit + Plotly)       | Análisis interactivo completo, insights y exportación.        |
+
+## Instalación
 
 ```bash
 python -m venv .venv
-.venv\Scripts\activate          # Windows
+
+# Windows
+.venv\Scripts\activate
+# Linux / macOS
+source .venv/bin/activate
+
 pip install -r requirements.txt
+```
+
+### Dependencias del sistema para el PDF (WeasyPrint)
+
+WeasyPrint necesita las bibliotecas nativas **Pango/GLib** (entre ellas `libgobject-2.0-0`). No son paquetes de Python, así que **no van en `requirements.txt`**: se instalan en el sistema operativo. Sin ellas, la app funciona igual y solo falla la descarga del PDF con el error `cannot load library 'libgobject-2.0-0'`.
+
+**Windows** (con [MSYS2](https://www.msys2.org/)):
+
+```powershell
+# En la terminal "MSYS2 MINGW64":
+pacman -S mingw-w64-x86_64-pango
+
+# En PowerShell, antes de ejecutar la app (o como variable de entorno permanente):
+$env:WEASYPRINT_DLL_DIRECTORIES = "C:\msys64\mingw64\bin"
+```
+
+**Linux (Debian/Ubuntu):**
+
+```bash
+sudo apt install libpango-1.0-0 libpangoft2-1.0-0
+```
+
+**macOS:**
+
+```bash
+brew install pango
+```
+
+## Ejecución
+
+**Interfaz web** (desde la raíz del repositorio):
+
+```bash
+streamlit run src/streamlit_app.py
+```
+
+Se abre en `http://localhost:8501`.
+
+**Consola** (desde `src/`, porque los imports son `from Analyzer.loader import ...`):
+
+```bash
 cd src
 python app.py
 ```
 
-> Hay que ejecutar desde `src/` porque los imports son `from Analyzer.loader import ...`.
-
-Archivos de ejemplo en `src/test/` (`winequality-red.csv`, `winequality-white.csv`, `datos_prueba.xlsx`).
+Archivos de ejemplo en `src/test/`: `winequality-red.csv`, `winequality-white.csv`, `datos_prueba.xlsx`.
 
 ## Estructura
 
-```
+```text
 src/
-├── app.py                    # Menú principal y orquestación del flujo
+├── app.py                       # Menú de consola                         (Raúl, Dylan)
+├── streamlit_app.py             # Interfaz web                            (Maurice, Sofía)
 ├── Analyzer/
-│   ├── loader.py             # Lectura de archivos
-│   ├── cleaner.py            # Limpieza y transformación del DataFrame
-│   ├── types_detector.py     # Detección de tipos de columnas
-│   └── stats.py              # Estadísticas, correlación y eta²
-└── test/                     # Datos de prueba
+│   ├── loader.py                # Lectura de archivos                     (Raúl)
+│   ├── types_detector.py        # Detección de tipos de columnas          (Raúl)
+│   ├── cleaner.py               # Limpieza y transformación               (Raúl)
+│   ├── stats.py                 # Estadísticas, correlación y η²          (Raúl)
+│   ├── machine_learning.py      # Outliers y clustering                   (Dylan)
+│   └── insights.py              # Conclusiones automáticas                (Sofía)
+├── Visualization/
+│   ├── charts.py                # Gráficos Plotly                         (Maurice)
+│   ├── report.py                # Reportes HTML y PDF                     (Maurice, Sofía)
+│   └── presentation.py          # Presentación PowerPoint                 (Sofía)
+└── test/                        # Datos de prueba
 ```
 
-## Flujo del programa (`app.py`)
+## Flujos del programa
 
-```
+### Consola (`app.py`)
+
+```text
 leerArchivo → limpieza_general → estadisticas_descriptivas
             → tratamiento_variables → eta2 → matriz_correlacion
+            → (opcional) ejecutar_analisis_ml
 ```
 
-1. El usuario elige "Analizar archivo" y selecciona el archivo en un diálogo.
-2. `leerArchivo(path)` devuelve un `DataFrame`.
-3. `limpieza_general(df)` lo limpia.
-4. `estadisticas_descriptivas(df)` imprime el resumen (con los datos aún en su escala original).
-5. `tratamiento_variables(df)` codifica categóricas y estandariza numéricas.
-6. `eta2(df)` y `matriz_correlacion(df)` analizan las relaciones.
+1. El usuario elige "Analizar archivo" y lo selecciona en un diálogo.
+2. `leerArchivo(path)` devuelve un `DataFrame` y `limpieza_general(df)` lo limpia.
+3. `estadisticas_descriptivas(df)` imprime el resumen con los datos en su escala original.
+4. Se guarda una copia (`df_ml`) **antes** de transformar, para el Machine Learning.
+5. `tratamiento_variables(df)` codifica las categóricas y estandariza las numéricas; luego se calculan `eta2` y `matriz_correlacion`.
+6. Si el usuario responde `s`, `ejecutar_analisis_ml(df_ml)` pide el método de outliers y de clustering, y muestra el perfil de cada clúster.
+
+### Interfaz web (`streamlit_app.py`)
+
+```text
+Carga CSV/XLSX (uno o varios; se analiza uno a la vez)
+    ↓
+leerArchivo → limpieza_general
+    ↓
+Filtros laterales (numéricos por rango, categóricos por valores)
+    ├── Estadísticas y relaciones   → charts.py
+    ├── detectar_outliers           → grafico_outliers
+    └── clustering_kmeans / dbscan  → grafico_clusters, grafico_silhouette
+    ↓
+generar_insights → reporte_html / reporte_pdf / presentacion_pptx
+```
+
+| Pestaña          | Qué hace                                                                                              |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| **Resumen**      | Filas originales, limpias y filtradas; tipos de variables y vista previa.                             |
+| **Estadísticas** | Tabla descriptiva, histograma y boxplot (agrupable por una categórica con ≤ 15 valores).              |
+| **Relaciones**   | Heatmap Pearson/Spearman y dispersión entre dos variables con color opcional.                         |
+| **Outliers**     | Z-score, IQR o Isolation Forest; muestra los registros atípicos y permite descargar los datos sin ellos. |
+| **Clustering**   | K-Means (k automático) o DBSCAN; perfiles de clúster, silhouette y descarga con etiquetas.            |
+| **Insights**     | Conclusiones automáticas ordenadas por prioridad.                                                     |
+| **Reporte**      | Descarga CSV filtrado, reporte HTML y reporte PDF.                                                    |
+| **Presentación** | Descarga una presentación `.pptx` con los resultados.                                                 |
+
+Los resultados de outliers y clustering se guardan en `st.session_state` junto con una **firma** (hash del archivo + datos filtrados + parámetros). Si cambian los filtros o los parámetros, los resultados anteriores dejan de mostrarse y no se mezclan con datos distintos.
 
 ## Funciones clave por módulo
 
-### `loader.py` — Lectura
+### `Analyzer/loader.py` — Lectura
 
-| Función                      | Qué hace                                                                                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `leerArchivo(ruta)`          | Recibe un `Path`; según la extensión (`.csv`/`.xlsx`) delega a la función correcta. Devuelve un `DataFrame`. |
-| `leerCSV(path)`              | Detecta automáticamente la codificación (chardet) y el separador (`,`, `;`, tab…).                           |
-| `leerExcel(path)`            | Lee **todas** las hojas y las concatena en un solo `DataFrame`.                                              |
-| `detectarCodificacion(ruta)` | Devuelve la codificación del archivo con `chardet`.                                                          |
+| Función                      | Qué hace                                                                                         |
+| ---------------------------- | ------------------------------------------------------------------------------------------------ |
+| `leerArchivo(ruta)`          | Recibe un `Path`; según la extensión (`.csv`/`.xlsx`) llama a la función correcta.               |
+| `leerCSV(path)`              | Detecta la codificación (chardet) y el separador (`,`, `;`, tab…).                               |
+| `leerExcel(path)`            | Lee **todas** las hojas y las concatena en un solo `DataFrame`.                                  |
+| `detectarCodificacion(ruta)` | Devuelve la codificación del archivo.                                                            |
 
-### `types_detector.py` — Tipos de columnas
+### `Analyzer/types_detector.py` — Tipos de columnas
 
 Todas reciben un `df` y devuelven una **lista de nombres de columnas**:
 
@@ -66,35 +155,92 @@ Todas reciben un `df` y devuelven una **lista de nombres de columnas**:
 | `columnas_identificadoras(df)` | Enteros que parecen ID (nombre `id`/`_id`/`id_` o índice único y creciente). |
 | `detectar_tipos_datos(df)`     | Imprime los `dtypes`.                                                        |
 
-### `cleaner.py` — Limpieza y transformación
-
-Hay dos etapas públicas:
+### `Analyzer/cleaner.py` — Limpieza y transformación
 
 **`limpieza_general(df)`** (antes de las estadísticas descriptivas):
 
-- Normaliza nombres de columnas: minúsculas, sin espacios extremos, espacios → `_`.
-- `eliminar_duplicados(df)`: quita filas duplicadas.
-- `eliminar_nulos(df)`: trata `""`, `"N/A"`, `"NA"`, `"-"`, `"null"` como nulos y **elimina** esas filas.
-- `convertir_fechas(df)`: por cada columna datetime crea `anio_de_X`, `mes_de_X`, `dia_de_X`.
+- Normaliza los nombres de columnas: minúsculas, sin espacios al inicio ni al final, espacios → `_`.
+- `eliminar_duplicados(df)`: quita las filas duplicadas.
+- `eliminar_nulos(df)`: trata `""`, `"N/A"`, `"NA"`, `"-"` y `"null"` como nulos y **elimina** esas filas.
+- `convertir_fechas(df)`: por cada columna datetime crea `anio_de_X`, `mes_de_X` y `dia_de_X`.
 - Guarda en `df.attrs["identificadoras"]` la lista de columnas ID.
 
-**`tratamiento_variables(df)`** (preparación para el análisis):
+**`tratamiento_variables(df)`** (preparación para el análisis estadístico):
 
-- `convertir_categoricas(df, max)`: las columnas de texto con ≤ `max` valores distintos (10 por defecto en el flujo) se codifican a enteros con `LabelEncoder`.
-- `estandarizacion(df)`: `StandardScaler` (media 0, desv. 1) sobre las numéricas.
+- `convertir_categoricas(df, max)`: codifica a enteros con `LabelEncoder` las columnas de texto con ≤ `max` valores distintos (10 en el flujo).
+- `estandarizacion(df)`: aplica `StandardScaler` (media 0, desviación 1) a las numéricas.
 
-### `stats.py` — Análisis
+### `Analyzer/stats.py` — Análisis estadístico
 
-| Función                                | Qué hace                                                                                                                                                  |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `estadisticas_descriptivas(df)`        | Imprime `df.describe()` redondeado a 2 decimales.                                                                                                         |
-| `matriz_correlacion(df)`               | Heatmap de correlación de Pearson. Excluye identificadores y categóricas.                                                                                 |
-| `eta2(df)`                             | Calcula η² (relación categórica → numérica) para cada par. Devuelve la lista de relaciones fuertes (η² > 0.5) como `[(categoria, numerica, valor), ...]`. |
-| `relaciones_fuertes(eta2, umbral=0.5)` | Filtra y ordena de mayor a menor los pares sobre el umbral.                                                                                               |
+| Función                                | Qué hace                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `estadisticas_descriptivas(df)`        | Imprime `df.describe()` redondeado a 2 decimales.                                                                  |
+| `matriz_correlacion(df)`               | Heatmap de la correlación de Pearson. Excluye los identificadores y las categóricas.                                |
+| `eta2(df)`                             | η² (relación categórica → numérica) para cada par. Devuelve `[(categoria, numerica, valor), ...]` con η² > 0.5.    |
+| `relaciones_fuertes(eta2, umbral=0.5)` | Filtra los pares que superan el umbral y los ordena de mayor a menor.                                              |
 
-## Metadatos en `df.attrs` (importante para quien use el DataFrame)
+### `Analyzer/machine_learning.py` — Outliers y clustering
 
-El pipeline guarda información en `df.attrs`. Úsenla en vez de volver a detectarla:
+Trabaja con el `DataFrame` de **después de `limpieza_general`**, en escala original; el escalado lo hace internamente. No modifica el `DataFrame` recibido.
+
+| Función                                                      | Qué hace                                                                                                                |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| `seleccionar_columnas(df, columnas=None)`                    | Variables numéricas válidas: excluye IDs, categóricas codificadas y columnas constantes.                                 |
+| `preparar_variables(df, columnas=None)`                      | Imputa los nulos con la mediana y aplica `StandardScaler`.                                                               |
+| `detectar_outliers(df, metodo="iqr", eliminar=False, ...)`   | `zscore`, `iqr` o `isolation_forest`. Devuelve `(df, reporte)` con `outliers`, `porcentaje`, `indices_outliers`, etc.   |
+| `clustering_kmeans(df, columnas=None, max_clusters=8)`       | Prueba k = 2…`max_clusters` y elige el de mejor silhouette. Devuelve `(df + cluster_ml, reporte)`.                      |
+| `clustering_dbscan(df, columnas=None, eps=1.2, min_samples=5)` | Agrupa por densidad; `-1` = ruido. Devuelve `(df + cluster_ml, reporte)`.                                              |
+| `perfilar_clusters(df, etiquetas, columnas)`                 | Tamaño, porcentaje y variables que más distinguen a cada clúster frente a la media general.                             |
+| `ejecutar_analisis_ml(df)`                                   | Menú interactivo de consola usado por `app.py`.                                                                         |
+
+Claves del reporte de clustering: K-Means → `k_optimo`, `silhouette`, `puntajes_por_k`, `columnas`, `perfiles`; DBSCAN → `numero_clusters`, `registros_ruido`, `silhouette`, `eps`, `min_samples`, `columnas`, `perfiles`.
+
+### `Analyzer/insights.py` — Conclusiones automáticas
+
+`generar_insights(df, outliers=None, clustering=None, metodo_correlacion="pearson")` devuelve una lista de diccionarios `{prioridad, categoria, texto, evidencia}` ordenada por prioridad. Analiza:
+
+- Correlaciones Pearson/Spearman entre variables numéricas.
+- Relaciones categórica → numérica mediante η².
+- Cantidad y porcentaje de outliers (si se pasan).
+- Clústeres de K-Means/DBSCAN y su silhouette (si se pasan).
+
+| Prioridad | Significado |
+| --------- | ----------- |
+| 1         | Alta        |
+| 2         | Media       |
+| 3         | Baja        |
+| 4         | Informativa |
+
+> Las correlaciones son asociaciones estadísticas y no demuestran causalidad.
+
+### `Visualization/charts.py` — Gráficos Plotly
+
+Todas devuelven un `go.Figure`.
+
+| Función                                             | Qué hace                                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `columnas_numericas(df)` / `columnas_categoricas(df)` | Columnas aptas para graficar y filtrar (excluyen IDs y categóricas codificadas).    |
+| `histograma(df, columna, bins=30)`                  | Distribución de una variable numérica.                                                |
+| `boxplot(df, columna, grupo=None)`                  | Mediana, cuartiles y atípicos, opcionalmente por grupo.                               |
+| `dispersion(df, x, y, color=None)`                  | Relación entre dos variables numéricas.                                               |
+| `mapa_correlacion(df, metodo="pearson")`            | Heatmap Pearson o Spearman.                                                           |
+| `grafico_outliers(df, x, y, indices_outliers)`      | Distingue los puntos normales de los atípicos.                                        |
+| `grafico_clusters(df, x, y, etiqueta="cluster_ml")` | Colorea los grupos; en DBSCAN, `-1` es ruido.                                         |
+| `grafico_silhouette(puntajes)`                      | Silhouette por cada k evaluado en K-Means.                                            |
+
+### `Visualization/report.py` y `presentation.py` — Exportación
+
+| Función                                                                    | Salida                                                                                              |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `reporte_html(nombre, datos, figuras, insights, outliers, clustering)`     | HTML autocontenido (bytes): insights, resultados de ML, gráficos interactivos y vista previa de 100 filas. |
+| `reporte_pdf(nombre, datos, figuras, insights, outliers, clustering)`      | El mismo reporte convertido a PDF con WeasyPrint.                                                   |
+| `presentacion_pptx(nombre, datos, insights, outliers, clustering, figuras)` | `.pptx` con portada, resumen, hallazgos, outliers, clustering, conclusiones y gráficos.              |
+
+Solo incluyen lo que se calculó en la sesión actual: si no se ejecutó el clustering, por ejemplo, no aparece en el reporte.
+
+## Metadatos en `df.attrs`
+
+El pipeline guarda información en `df.attrs`; úsenla en lugar de volver a detectarla:
 
 | Clave             | Contenido                                                  | La pone                 |
 | ----------------- | ---------------------------------------------------------- | ----------------------- |
@@ -102,249 +248,36 @@ El pipeline guarda información en `df.attrs`. Úsenla en vez de volver a detect
 | `categoricas`     | Columnas de texto ya codificadas a enteros.                | `convertir_categoricas` |
 | `mapeos`          | `{columna: {codigo: etiqueta_original}}` para decodificar. | `convertir_categoricas` |
 
-Ejemplo: para mostrar el nombre original de una categoría, `df.attrs["mapeos"]["columna"][codigo]`.
+Ejemplo: `df.attrs["mapeos"]["columna"][codigo]` devuelve el nombre original de una categoría.
+
+> Muchas operaciones de pandas (filtrar, `copy`, `concat`) no siempre conservan `attrs`. Por eso el código hace `df.attrs = original.attrs.copy()` después de filtrar o copiar; repitan ese patrón si agregan pasos nuevos.
 
 ## Cosas a tener en cuenta
 
-- Los códigos de las categóricas (0, 1, 2…) son **etiquetas arbitrarias, no una escala**. No usarlas en Pearson ni como si fueran números; para eso existe η².
-- `eta2(df)` y `matriz_correlacion(df)` requieren haber pasado antes por `limpieza_general` y `tratamiento_variables` (dependen de `df.attrs`). `eta2` lanza `KeyError` si falta `categoricas`.
-- Tras `estandarizacion` los valores numéricos están **estandarizados**; si necesitan valores originales (p. ej. para gráficos), usen el DataFrame de después de `limpieza_general`.
-- En `app.py`, el resultado de `eta2(df)` hoy **no se usa** (no se imprime ni se guarda): es el punto de enganche para la sección de _insights_.
+- Los códigos de las categóricas (0, 1, 2…) son **etiquetas arbitrarias, no una escala**. No las usen en Pearson; para eso existe η².
+- `eta2(df)` y `matriz_correlacion(df)` necesitan que antes se hayan ejecutado `limpieza_general` y `tratamiento_variables`. `eta2` lanza `KeyError` si falta `categoricas`.
+- Después de `estandarizacion`, los valores numéricos están estandarizados. Para gráficos, ML o reportes usen el `DataFrame` de después de `limpieza_general`.
+- En `app.py`, el resultado de `eta2(df)` todavía **no se usa** (ni se imprime ni se guarda).
+- La interfaz web no llama a `tratamiento_variables`: trabaja siempre con los datos en escala original.
+- `clustering_*` agrega la columna `cluster_ml` y falla si esa columna ya existe.
 - Solo se soportan `.csv` y `.xlsx`.
 
----
+## Ejemplo rápido (interfaz web)
 
-## Visualización e Interfaz — Maurice Lang
-
-Esta parte complementa la aplicación de consola, sin reemplazar `app.py` ni volver a implementar el código de Raúl y Dylan. Utiliza **Streamlit** para la interfaz y **Plotly** para los gráficos interactivos.
-
-### Archivos añadidos
-
-Esta es la estructura **ampliada** del proyecto; la estructura de consola descrita arriba se conserva:
-
-```text
-src/
-├── app.py                       # Consola original
-├── streamlit_app.py             # Interfaz web de Streamlit (Maurice)
-├── Analyzer/
-│   ├── loader.py                # Carga de archivos (Raúl)
-│   ├── cleaner.py               # Limpieza y preparación (Raúl)
-│   ├── types_detector.py        # Detección de variables (Raúl)
-│   ├── stats.py                 # Estadísticas y relaciones (Raúl)
-│   └── machine_learning.py      # Outliers y clustering (Dylan)
-├── Visualization/
-│   ├── __init__.py              # Paquete de visualización (Maurice)
-│   ├── charts.py                # Gráficos Plotly (Maurice)
-│   └── report.py                # Exportación HTML básica (Maurice)
-└── test/                        # Datos de prueba
-```
-
-### Ejecución de la interfaz web
-
-Desde la **raíz del repositorio** (no desde `src/`):
-
-```bash
-# Linux / Arch Linux / macOS
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-streamlit run src/streamlit_app.py
-```
-
-En Windows, activar el entorno con `.venv\Scripts\activate` antes de instalar las dependencias y ejecutar Streamlit. La aplicación se abre normalmente en `http://localhost:8501`.
-
-> La consola sigue ejecutándose con `cd src && python app.py`. La interfaz web es un punto de entrada separado.
-
-### `streamlit_app.py` — Interfaz principal
-
-Permite cargar uno o varios archivos CSV/XLSX y **seleccionar uno para analizarlo**. Cada archivo se procesa individualmente; no mezcla automáticamente datasets con distintas columnas. Reutiliza `leerArchivo()` y `limpieza_general()` y mantiene los datos originales, limpios y filtrados para visualizarlos sin alterar el archivo subido.
-
-La aplicación dispone de seis pestañas:
-
-| Pestaña          | Funcionalidad                                                                                                    |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **Resumen**      | Cantidad de filas originales, limpias y filtradas; variables, tipos y vista previa de los datos.                 |
-| **Estadísticas** | Tabla de estadísticas descriptivas, histogramas y boxplots interactivos.                                         |
-| **Relaciones**   | Dispersión entre variables y heatmap de correlaciones Pearson/Spearman.                                          |
-| **Outliers**     | Selección de Z-score, IQR o Isolation Forest; muestra cantidades, porcentajes y registros atípicos.              |
-| **Clustering**   | Ejecuta K-means o DBSCAN; muestra perfiles de clusters, silhouette cuando corresponde y gráfico de agrupaciones. |
-| **Reporte**      | Descarga los datos filtrados como CSV y genera un HTML con los gráficos disponibles.                             |
-
-Los filtros laterales permiten seleccionar variables numéricas y categóricas. Se aplican sobre una copia del DataFrame limpio y afectan los gráficos y análisis interactivos.
-
-### `Visualization/charts.py` — Gráficos con Plotly
-
-Las funciones reciben un `DataFrame` y los nombres de las variables seleccionadas y devuelven figuras de Plotly (`go.Figure`) que Streamlit muestra mediante `st.plotly_chart()`.
-
-| Función                                             | Qué hace                                                                                                               |
-| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `columnas_numericas(df)`                            | Selecciona variables numéricas adecuadas para graficar, excluyendo identificadores conocidos y categorías codificadas. |
-| `columnas_categoricas(df)`                          | Obtiene las columnas categóricas para filtros y agrupaciones.                                                          |
-| `histograma(df, columna, bins=30)`                  | Muestra la distribución de una variable numérica.                                                                      |
-| `boxplot(df, columna, grupo=None)`                  | Muestra mediana, cuartiles y observaciones atípicas.                                                                   |
-| `dispersion(df, x, y, color=None)`                  | Compara dos variables numéricas, con color opcional según una categoría.                                               |
-| `mapa_correlacion(df, metodo="pearson")`            | Genera el heatmap de correlaciones Pearson o Spearman.                                                                 |
-| `grafico_outliers(df, x, y, indices_outliers)`      | Distingue valores normales y atípicos usando los índices devueltos por Dylan.                                          |
-| `grafico_clusters(df, x, y, etiqueta="cluster_ml")` | Colorea los grupos generados por K-means o DBSCAN; en DBSCAN, `-1` indica ruido.                                       |
-| `grafico_silhouette(puntajes)`                      | Compara puntuaciones silhouette de los valores de `k` evaluados por K-means.                                           |
-
-### Integración con `Analyzer/machine_learning.py` — Dylan
-
-La interfaz **no recalcula ni duplica los algoritmos de Machine Learning**; consume sus resultados:
-
-| Función existente            | Resultado utilizado por la interfaz                                                                          |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `detectar_outliers(df, ...)` | Reporte con cantidad, porcentaje e `indices_outliers`, para marcar puntos y descargar un CSV sin esas filas. |
-| `clustering_kmeans(df, ...)` | DataFrame con `cluster_ml`, `k_optimo`, `silhouette`, `puntajes_por_k` y perfiles.                           |
-| `clustering_dbscan(df, ...)` | DataFrame con `cluster_ml`, número de clusters, ruido, silhouette y perfiles.                                |
-
-Para estos análisis se utiliza el DataFrame posterior a `limpieza_general()`, conservando los valores en su escala original. Dylan aplica el escalado necesario dentro de las funciones de Machine Learning.
-
-### `Visualization/report.py` — Reporte HTML
-
-| Función                                | Qué hace                                                                                                                          |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| `reporte_html(nombre, datos, figuras)` | Genera un HTML autocontenido con información del dataset, vista previa de hasta 100 registros y figuras interactivas disponibles. |
-
-La interfaz también ofrece descargas CSV de los datos filtrados, datos sin outliers y datos con etiquetas de clusters. **La exportación definitiva a PDF no forma parte de esta implementación** y queda para el módulo Exporter del equipo.
-
-### Flujo de la interfaz (`streamlit_app.py`)
-
-```text
-Carga CSV/XLSX
-    ↓
-leerArchivo → limpieza_general (Raúl)
-    ↓
-Filtros y selección de variables (Maurice)
-    ├── Estadísticas y relaciones → Gráficos Plotly (Maurice)
-    ├── detectar_outliers (Dylan) → Gráfico de outliers (Maurice)
-    └── clustering_kmeans / clustering_dbscan (Dylan)
-                            → Gráficos de clusters y silhouette (Maurice)
-    ↓
-Interfaz Streamlit → Descargas CSV / HTML
-```
-
-### Ejemplo para probar la visualización
-
-1. Ejecutar `streamlit run src/streamlit_app.py` desde la raíz del repositorio.
+1. `streamlit run src/streamlit_app.py`
 2. Subir `src/test/winequality-red.csv`.
-3. En **Estadísticas**, elegir `alcohol` para crear un histograma y un boxplot.
-4. En **Relaciones**, comparar `alcohol` con `quality` y visualizar el heatmap.
-5. En **Outliers**, ejecutar IQR y observar los valores señalados.
-6. En **Clustering**, ejecutar K-means, revisar los perfiles de los grupos y el puntaje silhouette.
-7. Descargar el resultado CSV o el reporte HTML.
+3. **Estadísticas** → elegir `alcohol`.
+4. **Relaciones** → comparar `alcohol` con `quality`.
+5. **Outliers** → ejecutar IQR.
+6. **Clustering** → ejecutar K-Means y revisar los perfiles y el silhouette.
+7. **Insights** → leer las conclusiones.
+8. **Reporte** / **Presentación** → descargar HTML, PDF o PPTX.
 
-> **Consideración:** el HTML incluye los gráficos disponibles en la ejecución actual. No se debe asumir que contiene automáticamente todos los análisis si no fueron calculados o conservados previamente en la interfaz.
+## Equipo
 
-
-
----
-
-# Nuevos módulos: Insights, Exporter y Presentation
-
-La aplicación Aquino incorpora tres módulos adicionales que complementan
-el análisis exploratorio de datos, sin reemplazar los algoritmos originales.
-
-## 1. Insights
-
-Archivo: `src/Analyzer/insights.py`
-
-Genera conclusiones automáticas a partir de los resultados disponibles.
-
-Analiza:
-
-- Correlaciones de Pearson y Spearman entre variables numéricas.
-- Relaciones entre variables categóricas y numéricas mediante eta cuadrado.
-- Cantidad y porcentaje de valores atípicos.
-- Agrupaciones detectadas mediante K-Means y DBSCAN.
-- Coeficiente Silhouette cuando está disponible.
-
-Cada conclusión contiene:
-
-- Prioridad.
-- Categoría.
-- Texto explicativo.
-- Evidencia del análisis.
-
-Las prioridades se organizan de la siguiente manera:
-
-| Prioridad | Descripción |
-|---|---|
-| 1 | Alta |
-| 2 | Media |
-| 3 | Baja |
-| 4 | Informativa |
-
-Las correlaciones representan asociaciones estadísticas y no demuestran causalidad.
-
-## 2. Exporter
-
-Archivo: `src/Visualization/report.py`
-
-Permite generar reportes descargables en:
-
-- CSV: datos filtrados.
-- HTML: conclusiones, resultados, gráficos y vista previa.
-- PDF: versión imprimible del reporte.
-
-Funciones principales:
-
-- `reporte_html()`
-- `reporte_pdf()`
-
-El reporte incluye hasta 100 filas como vista previa de los datos.
-
-## 3. Presentation
-
-Archivo: `src/Visualization/presentation.py`
-
-Genera una presentación PowerPoint con:
-
-1. Portada de Aquino.
-2. Resumen del archivo analizado.
-3. Hallazgos principales.
-4. Detección de valores atípicos.
-5. Resultados de clustering.
-6. Conclusiones y recomendaciones.
-7. Gráficos disponibles.
-
-Función principal:
-
-`presentacion_pptx()`
-
-La presentación se descarga en formato `.pptx`.
-
-## 4. Ejecución de la aplicación
-
-Desde la carpeta principal del proyecto:
-
-### macOS / Linux
-
-```bash
-source .venv/bin/activate
-pip install -r requirements.txt
-streamlit run src/streamlit_app.py
-```
-
-### Windows
-
-```bash
-.venv\Scripts\activate
-pip install -r requirements.txt
-streamlit run src/streamlit_app.py
-```
-
-## 5. Uso
-
-1. Cargar un archivo CSV o XLSX.
-2. Seleccionar el archivo que se desea analizar.
-3. Aplicar filtros si son necesarios.
-4. Consultar las estadísticas y relaciones.
-5. Ejecutar la detección de outliers.
-6. Ejecutar K-Means o DBSCAN.
-7. Consultar las conclusiones en Insights.
-8. Descargar los reportes desde Reporte.
-9. Descargar la presentación desde Presentación.
-
-Los módulos utilizan los resultados de los análisis existentes y no vuelven
-a implementar los algoritmos de limpieza ni de Machine Learning.
+| Integrante | Parte                                                         |
+| ---------- | ------------------------------------------------------------- |
+| Raúl       | Lectura, limpieza, detección de tipos y estadística           |
+| Dylan      | Machine Learning (outliers y clustering)                      |
+| Maurice    | Visualización con Plotly e interfaz Streamlit                 |
+| Sofía      | Insights, exportación HTML/PDF y presentación PowerPoint      |

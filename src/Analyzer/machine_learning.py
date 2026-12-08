@@ -174,7 +174,7 @@ def clustering_kmeans(df, columnas=None, max_clusters=8):
             modelos[k] = (modelo, etiquetas)
     if not puntuaciones:
         raise ValueError("No se pudo calcular silhouette para los datos suministrados.")
-    k_elegido = max(puntuaciones, key=puntuaciones.get)
+    k_elegido = max(puntuaciones, key=lambda k: puntuaciones[k])
     _, etiquetas = modelos[k_elegido]
     salida = _adjuntar_resultados(df, etiquetas)
     reporte = {
